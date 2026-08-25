@@ -17,7 +17,9 @@ import {
   HeartHandshake,
   Download,
   Filter,
-  Layers
+  Layers,
+  Trash2,
+  AlertCircle
 } from "lucide-react";
 import confetti from "canvas-confetti";
 import { PhotoCategory, CATEGORIES, UploadedPhoto } from "../types/album";
@@ -46,6 +48,8 @@ export default function CollaborativeAlbumUploader({ onBackToInvitation }: Uploa
   const [galleryFilter, setGalleryFilter] = useState<PhotoCategory | "all">("all");
   const [photos, setPhotos] = useState<UploadedPhoto[]>(albumStorage.getPhotos());
   const [selectedPhoto, setSelectedPhoto] = useState<UploadedPhoto | null>(null);
+  const [photoToDelete, setPhotoToDelete] = useState<UploadedPhoto | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
 
   // Sync photos
@@ -54,6 +58,22 @@ export default function CollaborativeAlbumUploader({ onBackToInvitation }: Uploa
       setPhotos(albumStorage.getPhotos());
     });
   }, []);
+
+  const handleConfirmDelete = async () => {
+    if (!photoToDelete) return;
+    setIsDeleting(true);
+    try {
+      await albumStorage.deletePhoto(photoToDelete.id);
+      if (selectedPhoto && selectedPhoto.id === photoToDelete.id) {
+        setSelectedPhoto(null);
+      }
+      setPhotoToDelete(null);
+    } catch (err) {
+      console.error("Error deleting photo:", err);
+    } finally {
+      setIsDeleting(false);
+    }
+  };
 
   const handleFiles = (filesList: FileList | null) => {
     if (!filesList || filesList.length === 0) return;
@@ -529,17 +549,30 @@ export default function CollaborativeAlbumUploader({ onBackToInvitation }: Uploa
                     {CATEGORIES.find((c) => c.id === photo.category)?.label}
                   </div>
 
-                  {/* Like Button */}
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      albumStorage.toggleLike(photo.id);
-                    }}
-                    className="absolute top-2 right-2 px-2 py-1 rounded-full bg-black/60 backdrop-blur-sm text-rose-400 hover:text-rose-300 text-xs font-bold flex items-center gap-1 transition-all cursor-pointer hover:scale-110"
-                  >
-                    <Heart className="w-3.5 h-3.5 fill-rose-500 text-rose-500" />
-                    <span>{photo.likes}</span>
-                  </button>
+                  {/* Top action controls: Like & Delete */}
+                  <div className="absolute top-2 right-2 flex items-center gap-1.5 z-10">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setPhotoToDelete(photo);
+                      }}
+                      className="p-1.5 rounded-full bg-black/60 backdrop-blur-sm text-red-400 hover:text-red-300 hover:bg-red-950/80 text-xs flex items-center justify-center transition-all cursor-pointer hover:scale-110 opacity-0 group-hover:opacity-100 sm:opacity-0 focus:opacity-100"
+                      title="Eliminar foto"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        albumStorage.toggleLike(photo.id);
+                      }}
+                      className="px-2 py-1 rounded-full bg-black/60 backdrop-blur-sm text-rose-400 hover:text-rose-300 text-xs font-bold flex items-center gap-1 transition-all cursor-pointer hover:scale-110"
+                    >
+                      <Heart className="w-3.5 h-3.5 fill-rose-500 text-rose-500" />
+                      <span>{photo.likes}</span>
+                    </button>
+                  </div>
 
                   {/* Bottom details on hover */}
                   <div className="absolute bottom-0 inset-x-0 p-2.5 bg-gradient-to-t from-black/90 via-black/60 to-transparent text-white">
@@ -628,7 +661,100 @@ export default function CollaborativeAlbumUploader({ onBackToInvitation }: Uploa
                   >
                     <Download className="w-4 h-4" />
                   </a>
+
+                  <button
+                    onClick={() => setPhotoToDelete(selectedPhoto)}
+                    className="px-3 py-1.5 rounded-full bg-red-500/20 hover:bg-red-500/30 border border-red-500/50 text-red-300 text-xs font-bold flex items-center gap-1.5 cursor-pointer hover:scale-105 active:scale-95 transition-all"
+                    title="Eliminar foto"
+                  >
+                    <Trash2 className="w-4 h-4 text-red-400" />
+                    <span className="hidden sm:inline">Eliminar</span>
+                  </button>
                 </div>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* CONFIRMATION DELETE MODAL */}
+      <AnimatePresence>
+        {photoToDelete && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => !isDeleting && setPhotoToDelete(null)}
+            className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+          >
+            <motion.div
+              initial={{ scale: 0.9, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.9, opacity: 0 }}
+              onClick={(e) => e.stopPropagation()}
+              className="max-w-md w-full bg-[#132742] border border-red-500/40 rounded-2xl p-6 text-[#FAF6F0] shadow-2xl space-y-4"
+            >
+              <div className="flex items-center gap-3 text-red-400">
+                <div className="w-10 h-10 rounded-full bg-red-500/20 flex items-center justify-center flex-shrink-0">
+                  <Trash2 className="w-5 h-5 text-red-400" />
+                </div>
+                <div>
+                  <h3 className="font-serif font-bold text-lg text-white">¿Eliminar esta foto?</h3>
+                  <p className="text-xs text-[#FAF6F0]/70">Esta acción no se puede deshacer.</p>
+                </div>
+              </div>
+
+              {/* Photo preview thumbnail */}
+              <div className="flex items-center gap-3 p-2.5 rounded-xl bg-black/40 border border-white/10">
+                <img
+                  src={photoToDelete.url}
+                  alt={photoToDelete.caption || "Vista previa"}
+                  className="w-14 h-14 object-cover rounded-lg flex-shrink-0"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="font-serif font-bold text-xs text-[#FAF6F0] truncate">
+                    Subido por: {photoToDelete.uploaderName}
+                  </p>
+                  {photoToDelete.caption && (
+                    <p className="text-[11px] text-[#dfb559] italic truncate">
+                      "{photoToDelete.caption}"
+                    </p>
+                  )}
+                  <p className="text-[10px] text-[#FAF6F0]/50 mt-0.5">{photoToDelete.createdAt}</p>
+                </div>
+              </div>
+
+              <p className="text-xs text-[#FAF6F0]/80 leading-relaxed">
+                ¿Estás seguro de que deseas retirar esta fotografía de la galería del álbum colaborativo?
+              </p>
+
+              <div className="flex items-center justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  disabled={isDeleting}
+                  onClick={() => setPhotoToDelete(null)}
+                  className="px-4 py-2 rounded-full border border-white/20 text-xs font-serif font-bold text-[#FAF6F0]/80 hover:bg-white/10 transition-all cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={isDeleting}
+                  onClick={handleConfirmDelete}
+                  className="px-4 py-2 rounded-full bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white text-xs font-serif font-bold tracking-wider uppercase transition-all shadow-md flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  {isDeleting ? (
+                    <>
+                      <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                      <span>Eliminando...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Sí, Eliminar</span>
+                    </>
+                  )}
+                </button>
               </div>
             </motion.div>
           </motion.div>

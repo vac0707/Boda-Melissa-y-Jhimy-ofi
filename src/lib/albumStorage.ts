@@ -8,7 +8,8 @@ import {
   updateDoc, 
   increment, 
   query, 
-  orderBy 
+  orderBy,
+  deleteDoc
 } from "firebase/firestore";
 
 const STORAGE_KEY = "melissa_jhimy_collaborative_album_v1";
@@ -199,6 +200,26 @@ export const albumStorage = {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
       } catch {}
     }
+    notify();
+  },
+
+  async deletePhoto(id: string): Promise<void> {
+    try {
+      // If it exists in Firestore, delete document
+      const docRef = doc(db, "album_photos", id);
+      await deleteDoc(docRef);
+    } catch (err) {
+      console.warn("Could not delete from Firestore (might be local-only photo):", err);
+    }
+
+    // Always update cached memory & local storage
+    firestorePhotos = firestorePhotos.filter((photo) => photo.id !== id);
+    try {
+      const currentLocal = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+      const filtered = currentLocal.filter((photo: UploadedPhoto) => photo.id !== id);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(filtered));
+    } catch {}
+
     notify();
   },
 
