@@ -23,6 +23,7 @@ import confetti from "canvas-confetti";
 import { PhotoCategory, CATEGORIES, UploadedPhoto } from "../types/album";
 import { albumStorage } from "../lib/albumStorage";
 import { useLanguage } from "../hooks/useLanguage";
+import { compressImageFile } from "../lib/imageCompressor";
 
 interface UploaderProps {
   onBackToInvitation: () => void;
@@ -104,47 +105,50 @@ export default function CollaborativeAlbumUploader({ onBackToInvitation }: Uploa
 
     setIsUploading(true);
 
-    // Convert preview files to permanent base64 data URLs for localStorage
-    const convertedItems: Array<{
-      url: string;
-      category: PhotoCategory;
-      uploaderName: string;
-      caption?: string;
-    }> = [];
+    try {
+      // Compress and optimize preview files to clean base64 data URLs for Cloud/Firestore
+      const convertedItems: Array<{
+        url: string;
+        category: PhotoCategory;
+        uploaderName: string;
+        caption?: string;
+      }> = [];
 
-    for (const item of previewFiles) {
-      const base64Url = await new Promise<string>((resolve) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result as string);
-        reader.readAsDataURL(item.file);
+      for (const item of previewFiles) {
+        // High quality client-side compression (max 1280px, ~120KB)
+        const compressedBase64 = await compressImageFile(item.file, 1280, 0.75);
+
+        convertedItems.push({
+          url: compressedBase64,
+          category: selectedCategory,
+          uploaderName: guestName || "Invitado Especial",
+          caption: caption,
+        });
+      }
+
+      await albumStorage.addPhotos(convertedItems);
+
+      setIsUploading(false);
+      setUploadSuccess(true);
+      setPreviewFiles([]);
+      setCaption("");
+
+      // Trigger celebratory confetti
+      confetti({
+        particleCount: 80,
+        spread: 70,
+        origin: { y: 0.6 },
+        colors: ["#dfb559", "#1B365D", "#FAF6F0", "#ffffff"],
       });
 
-      convertedItems.push({
-        url: base64Url,
-        category: selectedCategory,
-        uploaderName: guestName || "Invitado Especial",
-        caption: caption,
-      });
+      setTimeout(() => {
+        setUploadSuccess(false);
+      }, 4000);
+    } catch (err) {
+      console.error("Error during upload process:", err);
+      setIsUploading(false);
+      alert(lang === "es" ? "Hubo un inconveniente al procesar tus fotos. Por favor intenta nuevamente." : "There was an error uploading your photos. Please try again.");
     }
-
-    await albumStorage.addPhotos(convertedItems);
-
-    setIsUploading(false);
-    setUploadSuccess(true);
-    setPreviewFiles([]);
-    setCaption("");
-
-    // Trigger celebratory confetti
-    confetti({
-      particleCount: 80,
-      spread: 70,
-      origin: { y: 0.6 },
-      colors: ["#dfb559", "#1B365D", "#FAF6F0", "#ffffff"],
-    });
-
-    setTimeout(() => {
-      setUploadSuccess(false);
-    }, 4000);
   };
 
   const handleCopyLink = () => {
